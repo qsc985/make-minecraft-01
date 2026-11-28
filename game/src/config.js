@@ -11,9 +11,11 @@ export const TILE = 28;
 export const WORLD = { width: 72, height: 44, floorSurface: 32, ceilingEdge: 11 };
 /** How many shards a cavern hides, and how long the Lamplighter has to dig them out. */
 export const SHARDS = 7;
-export const RUN_SECONDS = 180;
+export const RUN_SECONDS = 150;
 /** Seconds gravity must settle before it can be flipped again: the one rule that answers to you. */
 export const FLIP_COOLDOWN = 1.05;
+/** How long the screen keeps shaking and flashing after a flip, in seconds. */
+export const FLIP_FX = 0.32;
 /** Every this many seconds each loose block slides one tile the way gravity pulls. */
 export const FALL_EVERY = 0.11;
 

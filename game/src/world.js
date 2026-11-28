@@ -15,6 +15,7 @@ export function createWorld(random) {
     ceiling: new Int16Array(w),
     floor: new Int16Array(w),
     fallClock: 0,
+    drips: [],
     spawnX: SPAWN_X,
   };
 
@@ -103,6 +104,24 @@ export function createWorld(random) {
     }
   }
 
+  /**
+   * The roof lets go: when gravity turns to pull the hanging beads away from it, every bead detaches
+   * into a falling drop, so a flip rains the roof's glowmelt the way gravity now pulls. (With gravity
+   * up the beads are pressed into the roof, which is where they stay.) Returns how many let go.
+   */
+  function detachGlowmelt(gravity) {
+    if (gravity <= 0) return 0;
+    let detached = 0;
+    for (let x = 1; x < w - 1; x += 1) {
+      const y = state.ceiling[x];
+      if (get(x, y) !== LAVA || !solid(x, y - 1)) continue;
+      set(x, y, AIR);
+      state.drips.push({ x, y });
+      detached += 1;
+    }
+    return detached;
+  }
+
   function buryShard(x, y) {
     const id = get(x, y);
     if (id !== GRANITE && id !== LOAM) return false;
@@ -144,6 +163,7 @@ export function createWorld(random) {
   function generate() {
     cells.fill(AIR);
     state.fallClock = 0;
+    state.drips.length = 0;
     carveTerrain();
     for (let y = 0; y < h; y += 1) {
       set(0, y, WALL);
@@ -168,6 +188,30 @@ export function createWorld(random) {
     if (!inside(x, y) || get(x, y) !== AIR) return false;
     set(x, y, id);
     return true;
+  }
+
+  /**
+   * Falling glowmelt: a detached bead slips one tile a step the way gravity pulls and settles where the
+   * next tile is solid or already molten. It is still LAVA either way, so a touch is still fatal.
+   */
+  function flowGlowmelt(gravity) {
+    let moved = 0;
+    for (let i = state.drips.length - 1; i >= 0; i -= 1) {
+      const drip = state.drips[i];
+      const ny = drip.y + gravity;
+      const ahead = inside(drip.x, ny) ? get(drip.x, ny) : WALL;
+      if (ahead === AIR) {
+        set(drip.x, drip.y, AIR);
+        set(drip.x, ny, LAVA);
+        drip.y = ny;
+        moved += 1;
+        continue;
+      }
+      // Landed: leave its bead of glowmelt where it stopped and forget the drop.
+      set(drip.x, drip.y, LAVA);
+      state.drips.splice(i, 1);
+    }
+    return moved;
   }
 
   /**
@@ -201,6 +245,7 @@ export function createWorld(random) {
         }
       }
     }
+    moved += flowGlowmelt(gravity);
     return moved;
   }
 
@@ -211,5 +256,5 @@ export function createWorld(random) {
   }
 
   generate();
-  return { state, get, set, solid, dig, place, settle, floorAt, generate, width: w, height: h, spawnX: SPAWN_X };
+  return { state, get, set, solid, dig, place, settle, detachGlowmelt, floorAt, generate, width: w, height: h, spawnX: SPAWN_X };
 }

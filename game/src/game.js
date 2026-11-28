@@ -1,7 +1,7 @@
 // The rules of a run: the cavern and the Lamplighter, gravity that can be flipped, the shards, the
 // clock, the satchel of blocks, and the two ways a run ends (every shard found, or the dark/glowmelt).
 // Particles and sound events are born here too, so a staged screenshot is the same game as a played one.
-import { AIR, BLOCKS, HOTBAR, LOAM, GRANITE, AMBER, RUN_SECONDS, SHARD, SHARDS, TILE, VIEW, YIELD } from './config.js';
+import { AIR, BLOCKS, HOTBAR, LOAM, GRANITE, AMBER, FLIP_FX, RUN_SECONDS, SHARD, SHARDS, TILE, VIEW, YIELD } from './config.js';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
 
@@ -28,6 +28,7 @@ export function createGame(random) {
     digClock: 0,
     placeClock: 0,
     flips: 0,
+    flipFx: 0,
     warned: false,
   };
   const camera = { x: 0, y: 0 };
@@ -56,6 +57,7 @@ export function createGame(random) {
       digClock: 0,
       placeClock: 0,
       flips: 0,
+      flipFx: 0,
       warned: false,
     });
     fx.length = 0;
@@ -199,6 +201,7 @@ export function createGame(random) {
   }
 
   function updateClock(dt) {
+    if (run.flipFx > 0) run.flipFx = Math.max(0, run.flipFx - dt);
     if (run.messageClock > 0) {
       run.messageClock -= dt;
       if (run.messageClock <= 0) run.message = '';
@@ -230,6 +233,8 @@ export function createGame(random) {
     const ev = player.update(dt, controls.move, controls.jump, controls.flip);
     if (ev.flipped) {
       run.flips += 1;
+      run.flipFx = FLIP_FX;
+      world.detachGlowmelt(player.body.g);
       spawnBurst(player.centre().x, player.centre().y, '#8ff3ea', 14, 5, 0, 2.4);
       if (run.flips === 1) say('The roof is a floor now', 2.6);
       emit('flip');

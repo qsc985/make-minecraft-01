@@ -1,7 +1,7 @@
 // Drawing: the layered cavern, its blocks and shards, the Lamplighter, particles, the HUD (shards,
 // clock, gravity dial, hotbar, nearest-shard compass) and the title, paused, victory and lost cards.
 // Flat hand-drawn colours, no images: every pixel here is the game's own.
-import { AIR, AMBER, BLOCKS, FLIP_COOLDOWN, GRANITE, HOTBAR, LAVA, LOAM, MOSS, PLAYER, RUN_SECONDS, SHARD, SHARDS, TILE, VIEW, YIELD } from './config.js';
+import { AIR, AMBER, BLOCKS, FLIP_COOLDOWN, FLIP_FX, GRANITE, HOTBAR, LAVA, LOAM, MOSS, PLAYER, RUN_SECONDS, SHARD, SHARDS, TILE, VIEW, YIELD } from './config.js';
 import { MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 
 const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
@@ -243,6 +243,12 @@ export function createRenderer(canvas) {
     return worldRef.get(x, y);
   }
 
+  /** A detached bead of glowmelt in flight, if this cell holds one. */
+  function dripAt(world, x, y) {
+    for (const drip of world.state.drips) if (drip.x === x && drip.y === y) return drip;
+    return null;
+  }
+
   function drawTiles(game) {
     const { camera, world } = game;
     worldRef = world;
@@ -254,8 +260,42 @@ export function createRenderer(canvas) {
       for (let x = x0; x <= x1; x += 1) {
         const id = world.get(x, y);
         if (id === AIR) continue;
+        // A falling bead is drawn as a bead with its tail, not as a full tile of glowmelt.
+        if (id === LAVA && dripAt(world, x, y)) continue;
         drawTile(id, x, y, Math.round(x * TILE - camera.x), Math.round(y * TILE - camera.y));
       }
+    }
+  }
+
+  /** The glowmelt a flip knocks off the roof: a bright bead with a tail trailing the way it falls. */
+  function drawDrips(game) {
+    const { camera, world } = game;
+    const dir = game.player.body.g;
+    for (const drip of world.state.drips) {
+      const cx = (drip.x + 0.5) * TILE - camera.x;
+      const cy = (drip.y + 0.5) * TILE - camera.y;
+      g.save();
+      const halo = g.createRadialGradient(cx, cy, 2, cx, cy, TILE * 1.3);
+      halo.addColorStop(0, 'rgba(255, 150, 60, 0.5)');
+      halo.addColorStop(1, 'rgba(255, 84, 36, 0)');
+      g.fillStyle = halo;
+      g.fillRect(cx - TILE * 1.3, cy - TILE * 1.3, TILE * 2.6, TILE * 2.6);
+      g.strokeStyle = 'rgba(255, 110, 40, 0.7)';
+      g.lineWidth = 6;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(cx, cy - dir * TILE * 0.55);
+      g.lineTo(cx, cy);
+      g.stroke();
+      g.fillStyle = '#ff6a2a';
+      g.beginPath();
+      g.arc(cx, cy, TILE * 0.26, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ffe0a0';
+      g.beginPath();
+      g.arc(cx - 1.5, cy - 1.5, TILE * 0.11, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
     }
   }
 
@@ -658,12 +698,27 @@ export function createRenderer(canvas) {
   /** Paint a whole frame for `game` in its mode; `best` is the best descent kept (0 for none). */
   function draw(game, mouse, best) {
     now = performance.now() / 1000;
+    const flipLeft = game.run.flipFx ?? 0;
     drawBackground(game);
+    g.save();
+    // The flip's short knock: the world shivers, fading as the new gravity takes hold.
+    if (flipLeft > 0) {
+      const amp = 8 * (flipLeft / FLIP_FX);
+      g.translate(Math.sin(flipLeft * 92) * amp, Math.cos(flipLeft * 67) * amp * 0.55);
+    }
     drawTiles(game);
+    drawDrips(game);
     if (game.run.mode === MODE_PLAY || game.run.mode === MODE_PAUSED) drawAim(game, mouse);
     drawPlayer(game);
     drawFx(game);
+    g.restore();
     drawVignette();
+    // And a brief pale flash, so the eye reads the turn even mid-fall.
+    if (flipLeft > 0) {
+      const flash = Math.min(1, flipLeft / FLIP_FX);
+      g.fillStyle = `rgba(198, 255, 246, ${0.26 * flash * flash})`;
+      g.fillRect(0, 0, VIEW.width, VIEW.height);
+    }
     if (game.run.mode === MODE_PLAY || game.run.mode === MODE_PAUSED) drawHud(game);
     if (game.run.mode === MODE_TITLE) drawTitle(game, best);
     else if (game.run.mode === MODE_WON) drawWon(game, best);
